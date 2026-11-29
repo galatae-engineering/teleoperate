@@ -11,9 +11,9 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.widget import Widget
 from kivy.properties import NumericProperty, StringProperty, ListProperty
 from kivy.clock import Clock
-from kivy.uix.camera import Camera
+#from kivy.uix.camera import Camera
 from kivy.core.window import Window
-import RPi.GPIO as GPIO
+#import RPi.GPIO as GPIO
 
 r=None
 
@@ -23,11 +23,14 @@ joystick_state=[0]*(len(joystick_axes_ids)+len(joystick_buttons_ids))
 pump_pin=5
 
 def start_pump(instance):
-  GPIO.output(pump_pin,GPIO.HIGH)
+  r.open_gripper()
+  pass
 
 def stop_pump(instance):
-  GPIO.output(pump_pin,GPIO.LOW)
-  
+  r.close_gripper
+  #GPIO.output(pump_pin,GPIO.LOW)
+  pass
+
 def set_limits(value,limits):
   if limits != None:
     if len(limits)==1:
@@ -82,14 +85,14 @@ class MainApp(App):
       try:
         r.jog(pose)
       except:
-        pass
+        traceback.print_exc()
 
       self.pos_widget.text=str(r.get_tool_pose())
 
     if joystick_state[len(joystick_axes_ids)+len(joystick_buttons_ids)-1] == True:
-      GPIO.output(pump_pin,GPIO.LOW)
+      r.open_gripper()
     elif joystick_state[len(joystick_axes_ids)+len(joystick_buttons_ids)-2] == True:
-      GPIO.output(pump_pin,GPIO.HIGH)
+      r.close_gripper()
 
     Clock.schedule_once(self.move_robot_if_necessary,0)
     
@@ -98,6 +101,7 @@ class MainApp(App):
     root=BoxLayout(orientation="vertical")
     try:
       root.add_widget(Camera(play=True))
+      pass
     except:
       root.add_widget(Label(text="Camera not detected."))
     
@@ -134,13 +138,16 @@ class MainApp(App):
 
     return root
 
-  def prepare_robot(self,dt):
-    r.home()
+  def robot_goes_to_start_pose(self,dt):
     r.go_to_pose(self.start_pos)
     Clock.schedule_once(self.move_robot_if_necessary,0)
 
+  def home_robot(self,dt):
+    #r.home()
+    Clock.schedule_once(self.robot_goes_to_start_pose,0)
+
   def build(self):
-    Clock.schedule_once(self.prepare_robot,5)
+    Clock.schedule_once(self.home_robot,5)
     return self.ui()
 
 def find_index(list,value):
@@ -180,9 +187,11 @@ def main():
   Window.bind(on_joy_button_down=joystick_button_down)
   Window.bind(on_joy_button_up=joystick_button_up)
 
+  """
   GPIO.setmode(GPIO.BCM)
   GPIO.setup(pump_pin,GPIO.OUT)
   GPIO.output(pump_pin,GPIO.LOW)
+  """
 
   r=Robot()
   r.reset()
@@ -190,7 +199,7 @@ def main():
 
   MainApp().run()
 
-  GPIO.output(pump_pin,GPIO.LOW)
+  #GPIO.output(pump_pin,GPIO.LOW)
   r.go_to_sleep_pos()
   r.disable_motors()
 
