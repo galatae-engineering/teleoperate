@@ -14,6 +14,7 @@ from kivy.clock import Clock
 #from kivy.uix.camera import Camera
 from kivy.core.window import Window
 #import RPi.GPIO as GPIO
+import traceback
 
 r=None
 
@@ -21,13 +22,17 @@ joystick_axes_ids=[1,0,4]
 joystick_buttons_ids=[13,14,15,16,0,2]
 joystick_state=[0]*(len(joystick_axes_ids)+len(joystick_buttons_ids))
 pump_pin=5
+current_pose=[400,0,150,180,0,45]
 
 def start_pump(instance):
   r.open_gripper()
   pass
 
 def stop_pump(instance):
-  r.close_gripper
+  try:
+    r.close_gripper(10)
+  except:
+    pass
   #GPIO.output(pump_pin,GPIO.LOW)
   pass
 
@@ -40,7 +45,7 @@ def set_limits(value,limits):
   return value
 
 def get_pose_from_joystick_state():
-  pose_length=5
+  pose_length=6
   pose=[0]*pose_length
   pose_signs=[-1,1,1,-1,1]
 
@@ -63,31 +68,37 @@ class MainApp(App):
     return buttons_state
   
   def get_pose_from_buttons(self):
-    pose_buttons_indices=[[1,0],[3,2],[4,5],[6,7],[8,9]]
-    pose=[0]*5
+    min_pose=-10
+    pose_buttons_indices=[[1,0],[3,2],[4,5],[6,7],[8,9],[10,11]]
+    pose=[0]*len(pose_buttons_indices)
     buttons_state=self.get_ui_buttons_state()
-    for i in range(len(pose)):
-      pose[i]=1*(buttons_state[pose_buttons_indices[i][0]]-buttons_state[pose_buttons_indices[i][1]])
+    for i in range(len(pose_buttons_indices)):
+      pose[i]=current_pose[i]+1*(buttons_state[pose_buttons_indices[i][0]]-buttons_state[pose_buttons_indices[i][1]])
+
+    if(pose[5]<min_pose):
+      pose[5]=min_pose
 
     return pose
 
   def move_robot_if_necessary(self,dt):
     global r
-    global joystick_state    
-    pose_limits=[None,None,None,None,[10]]
+    global joystick_state
+    global current_pose 
 
     if joystick_state != [0]*(len(joystick_axes_ids)+len(joystick_buttons_ids)):
       pose=get_pose_from_joystick_state()
     else:
       pose=self.get_pose_from_buttons()
 
-    if pose != [0,0,0,0,0]:
+    if pose != current_pose:
+      #print(pose)
       try:
-        r.jog(pose)
+        r.go_to_pose(pose)
+        current_pose=pose
       except:
         traceback.print_exc()
 
-      self.pos_widget.text=str(r.get_tool_pose())
+      self.pos_widget.text=str(current_pose)
 
     if joystick_state[len(joystick_axes_ids)+len(joystick_buttons_ids)-1] == True:
       r.open_gripper()
@@ -109,9 +120,6 @@ class MainApp(App):
     self.button_widgets=[]
     for i in range(len(button_names)):
       self.button_widgets.append(Button(text=button_names[i]))
-
-    self.button_widgets[10].bind(on_press=start_pump)
-    self.button_widgets[11].bind(on_press=stop_pump)
     
     buttons_grid_layout=[[None,0,None,None,4,None,None,7,None,None,10],[2,None,3,None,None,None,8,None,9,None,None],[None,1,None,None,5,None,None,6,None,None,11]]
     buttons_grid_widget = GridLayout(cols=len(buttons_grid_layout[0]))
@@ -139,11 +147,11 @@ class MainApp(App):
     return root
 
   def robot_goes_to_start_pose(self,dt):
-    r.go_to_pose(self.start_pos)
+    r.go_to_pose(current_pose)
     Clock.schedule_once(self.move_robot_if_necessary,0)
 
   def home_robot(self,dt):
-    #r.home()
+    r.home()
     Clock.schedule_once(self.robot_goes_to_start_pose,0)
 
   def build(self):
